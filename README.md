@@ -1,57 +1,85 @@
-# Análise de Criminalidade (SSP-SP) - Projeto de Portfólio End-to-End
+# Análise de Criminalidade (SSP-SP) - Projeto End-to-End
+
+![Status](https://img.shields.io/badge/Status-Em_Desenvolvimento-yellow)
+![Python](https://img.shields.io/badge/Python-3.10+-blue)
+![SQL](https://img.shields.io/badge/SQL-MySQL-orange)
+![Power BI](https://img.shields.io/badge/PowerBI-Desktop-yellow)
+
+> **Resumo:** Um projeto de dados ponta-a-ponta (E2E) que extrai dados públicos de segurança de São Paulo, aplica auditoria de qualidade e constrói inteligência analítica.
 
 **Status do Projeto:** Em Desenvolvimento
+**Momento Atual:** Recorte amostral do município de Campinas
+
 
 ## 1. Objetivos do Projeto
+Este projeto tem um **duplo objetivo**, simulando um ambiente corporativo real onde o analista atua tanto na engenharia quanto na inteligência do dado:
 
-Este projeto realiza uma análise de dados ponta-a-ponta (E2E) sobre os dados públicos de Boletins de Ocorrência (BO) da Secretaria de Segurança Pública de São Paulo (SSP-SP).
+### A. Engenharia de Dados (ETL)
+Construir um pipeline automatizado para extrair dados do portal da SSP-SP, tratá-los em memória (evitando I/O desnecessário em disco), padronizá-los e carregá-los em um Data Warehouse local (MySQL).
 
-O projeto possui um **duplo objetivo**:
+### B. Análise de Dados & BI
+Utilizar os dados tratados para responder perguntas e gerar insights, focando em:
+* **Análise Descritiva:** Evolução histórica das taxas de criminalidade por município (primeiro recorte focado no município de Campinas/SP).
+* **Governança:** Auditoria de integridade e definição de regras de negócio.
+* **Correlação (Futuro):** Cruzamento com indicadores socioeconômicos (PIB/IBGE).
 
-1.  **Engenharia de Dados:** Construir um pipeline de dados (ETL) automatizado. O pipeline é responsável por extrair os dados diretamente do portal da SSP, tratá-los em memória, padronizá-los e carregá-los em um Data Warehouse local (MySQL).
-2.  **Análise de Dados (BI):** Utilizar os dados tratados para responder perguntas e gerar insights através de:
-    * Uma **análise descritiva e histórica** da evolução das taxas de criminalidade por município.
-    * Uma **análise correlacional**, cruzando os dados de crimes com indicadores socioeconômicos de outras fontes (como PIB per capita e perfil demográfico do IBGE).
 
-O resultado final é a visualização dos insights em um dashboard interativo no Power BI.
 
-## 2. Arquitetura do Pipeline de Dados (ETL)
+## 2. Governança e Qualidade de Dados (Destaques)
+Antes da visualização, foi realizada uma etapa de **Avaliação da Qualidade dos Dados** (documentada em [`docs/Qualidade_dos_Dados_Campinas.pdf`](./docs/Qualidade_dos_Dados_Campinas.pdf)), resultando em decisões críticas para a modelagem:
 
-O projeto foi estruturado para simular um ambiente de dados corporativo, com fases claras de Extração, Transformação e Carga (ETL).
+* **Auditoria de Chave Primária:** Identificou-se que o campo `NUM_BO` **não é único**. A numeração reinicia por Delegacia e Ano.
+    * *Solução:* Criação de uma **Chave Composta** (`NUM_BO` + `DATA_OCORRENCIA` + `DELEGACIA`) para garantir a contagem distinta de eventos reais.
+* **Mitigação de Viés Temporal:** Detectou-se que **28,38%** dos registros possuem horário `NULL`.
+    * *Decisão:* A análise de "Horários Críticos" foi excluída do escopo inicial para evitar viés de seleção. O foco analítico será na Sazonalidade (Dia/Mês/Ano).
+* **Tratamento de Privacidade:** Cerca de **13,26%** dos dados possuem coordenadas geoespaciais vedadas (zeradas).
+    * *Estratégia:* Estes dados compõem o volume total, mas são tecnicamente excluídos dos mapas de calor (Clusterização) para manter a precisão geográfica.
 
-1.  **Extração (E):** O script (`conexaocombanco.py`) utiliza a biblioteca **`requests`** para se conectar ao portal da SSP e realizar o download dos arquivos `.xlsx`. Para otimizar o processo e evitar o salvamento de arquivos físicos intermediários no disco, os dados são lidos **diretamente em memória** (utilizando o módulo **`io`** e a classe `BytesIO`) e carregados em um DataFrame Pandas para a próxima etapa.
-2.  **Transformação (T):** Utilizando a biblioteca **Pandas**, os dados são:
-    * Unificados em um único DataFrame.
-    * Padronizados: Nomes de colunas são normalizados (remoção de acentos e caracteres especiais) para se alinharem ao esquema do banco de dados.
-3.  **Carga (L):** O DataFrame limpo e unificado é carregado em um Data Warehouse local (`MySQL` via XAMPP) usando **SQLAlchemy**, em *chunks* (lotes) para otimizar a performance de escrita.
 
-### Boas Práticas de Segurança
-Todas as credenciais do banco de dados (host, usuário, senha) não estão no código. Elas são gerenciadas de forma segura através de variáveis de ambiente, carregadas a partir de um arquivo `.env` (que é ignorado pelo Git).
 
-## 3. Como Executar o Projeto
+## 3. Arquitetura do Pipeline (ETL)
+
+O processo segue o fluxo clássico de **Extract, Transform, Load**:
+
+1.  **Extração (E):**
+    * Script: `conexaocombanco.py`
+    * Técnica: Conexão via `requests` ao portal da SSP. Os arquivos `.xlsx` são processados **diretamente em memória** (via `io.BytesIO`), sem salvar arquivos temporários no disco, otimizando a performance.
+2.  **Transformação (T):**
+    * Ferramenta: `Pandas`.
+    * Ações: Unificação de DataFrames mensais, tipagem de dados e normalização de nomes de colunas (remoção de acentos/caracteres especiais) para alinhamento com o Schema do MySQL.
+3.  **Carga (L):**
+    * Ferramenta: `SQLAlchemy`.
+    * Destino: Data Warehouse local (MySQL/MariaDB via XAMPP). A inserção é feita em *chunks* (lotes) para garantir performance de escrita.
+
+### Segurança
+Credenciais sensíveis (Host, User, Password) são gerenciadas via variáveis de ambiente (`.env`), garantindo que nenhuma senha seja exposta no repositório (Good Practice).
+
+
+
+## 4. Como Executar o Projeto
 
 ### Pré-requisitos
-* [Python 3.10+](https://www.python.org/downloads/)
-* [Git](https://git-scm.com/downloads)
-* [XAMPP](https://www.apachefriends.org/pt_br/index.html) (ou um servidor MySQL/MariaDB)
+* Python 3.10+
+* Git
+* XAMPP (ou servidor MySQL ativo)
 
-### 1. Configuração do Ambiente
+### Passo a Passo
 
 ```bash
-# 1. Clone este repositório
+# 1. Clone o repositório
 git clone [https://github.com/edsonmochila42/analise-crimes-sp.git](https://github.com/edsonmochila42/analise-crimes-sp.git)
 cd analise-crimes-sp
 
-# 2. Crie e ative um ambiente virtual (venv)
-# No Windows:
+# 2. Configuração do Ambiente Virtual
+# Windows:
 python -m venv venv
 .\venv\Scripts\activate
-# No macOS/Linux:
+# Linux/Mac:
 # python3 -m venv venv
 # source venv/bin/activate
 
 # 3. Instale as dependências
-pip install -r requirements.txt 
+pip install -r requirements.txt
 
 # 4. Configure seu "cofre" de senhas
 # Crie um arquivo .env na raiz do projeto com a seguinte estrutura:
