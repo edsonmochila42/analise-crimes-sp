@@ -32,6 +32,7 @@ DICIONARIO_IGNORAR = {
     "2025": "Campos da Tabela_SPDADOS"
 }
 
+colunas_remover = ['cmd', 'btl', 'cia']
 
 # conexão com banco de dados
 def criar_engine_banco():
@@ -86,6 +87,13 @@ def extrair_e_transformar(urls, mapa_depara, dic_ignorar):
                 .str.replace(r'[^0-9a-zA-Z_]', '', regex=True)
                 .str.lower()
             )
+                cols_existentes_para_dropar = [col for col in colunas_remover if col in df_aba.columns]
+
+                if cols_existentes_para_dropar:
+                    print(f"    -> Removendo colunas extras: {cols_existentes_para_dropar}")
+                    df_aba.drop(columns=cols_existentes_para_dropar, inplace=True)
+
+
 
                 lista_dataframes_final.append(df_aba)
                 
